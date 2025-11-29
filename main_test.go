@@ -5,7 +5,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
+	"strconv"
+	
+	"github.com/stretchr/testify/require" 
 	"github.com/stretchr/testify/assert"
 )
 
@@ -46,5 +48,81 @@ func TestCafeWhenOk(t *testing.T) {
 		handler.ServeHTTP(response, req)
 
 		assert.Equal(t, http.StatusOK, response.Code)
+	}
+}
+
+func TestCafeCount(t *testing.T) {
+	handler := http.HandlerFunc(mainHandle)
+
+	total := len(cafeList["moscow"])
+
+	requests := []struct {
+		count int
+		want  int
+	}{
+		{0, 0},
+		{1, 1},
+		{2, 2},
+		{100, total}, 
+	}
+
+	for _, v := range requests {
+		response := httptest.NewRecorder()
+
+		url := "/cafe?city=moscow&count=" + strconv.Itoa(v.count)
+		req := httptest.NewRequest("GET", url, nil)
+
+		handler.ServeHTTP(response, req)
+
+		require.Equal(t, http.StatusOK, response.Code)
+
+		body := strings.TrimSpace(response.Body.String())
+
+		if body == "" {
+			assert.Equal(t, v.want, 0)
+			continue
+		}
+
+		parts := strings.Split(body, ",")
+		assert.Equal(t, v.want, len(parts))
+	}
+}
+
+func TestCafeSearch(t *testing.T) {
+	handler := http.HandlerFunc(mainHandle)
+
+	requests := []struct {
+		search    string
+		wantCount int
+	}{
+		{"фасоль", 0},
+		{"кофе", 2},
+		{"вилка", 1},
+	}
+
+	for _, v := range requests {
+		response := httptest.NewRecorder()
+
+		url := "/cafe?city=moscow&search=" + v.search
+		req := httptest.NewRequest("GET", url, nil)
+
+		handler.ServeHTTP(response, req)
+
+		require.Equal(t, http.StatusOK, response.Code)
+
+		body := strings.TrimSpace(response.Body.String())
+		if body == "" {
+			assert.Equal(t, v.wantCount, 0)
+			continue
+		}
+
+		list := strings.Split(body, ",")
+		assert.Equal(t, v.wantCount, len(list))
+
+		for _, cafe := range list {
+			cafeUpper := strings.ToUpper(cafe)
+			searchUpper := strings.ToUpper(v.search)
+			assert.Contains(t, cafeUpper, searchUpper)
+		}
 	}
 }
